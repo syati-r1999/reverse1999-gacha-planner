@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="リバース：1999のガチャ計画用確率シミュレーター">
+  <title>リバース：1999 ガチャ計画シミュレーター</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">REVERSE: 1999 / GACHA PLANNER</p>
+      <h1>ガチャ計画シミュレーター</h1>
+      <p class="lead">演出再現ではなく、目標キャラクター数を確保するための召喚回数を確率的に推定します。</p>
+    </header>
+
+    <nav class="tabs" aria-label="ガチャの種類">
+      <button class="tab active" data-kind="limited" type="button">期間限定キャラ召喚</button>
+      <button class="tab" data-kind="parade" type="button">パレード・周年限定キャラ召喚</button>
+    </nav>
+
+    <section class="panel">
+      <form id="planner-form">
+        <div class="field">
+          <label for="target">引きたいピックアップキャラクター数</label>
+          <div class="input-row">
+            <input id="target" type="number" min="1" max="6" value="1" required>
+            <span>体（最大6体）</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pity">最後に星6を召喚してから引いた回数</label>
+          <div class="input-row">
+            <input id="pity" type="number" min="0" max="69" value="0" required>
+            <span>回（0～69回）</span>
+          </div>
+          <small>星6を引いた直後は0回として入力してください。</small>
+        </div>
+        <div class="field" id="exchange-field" hidden>
+          <label for="exchange">次の無料交換までに引いた累計回数</label>
+          <div class="input-row">
+            <input id="exchange" type="number" min="0" max="199" value="0" required disabled>
+            <span>回（0～199回）</span>
+          </div>
+          <small>直近の200回交換後から現在までの回数を入力してください。200回到達時にピックアップを1体獲得し、交換カウントは0に戻ります。</small>
+        </div>
+        <fieldset class="field">
+          <legend>次の星6キャラクターはピックアップ確定か</legend>
+          <div class="choice">
+            <label><input type="radio" name="guarantee" value="false" checked> 50%（通常）</label>
+            <label><input type="radio" name="guarantee" value="true"> 確定</label>
+          </div>
+        </fieldset>
+        <div class="banner-note" id="banner-note"></div>
+        <button class="run" type="submit">シミュレーションを実行</button>
+      </form>
+    </section>
+
+    <section class="results" id="results" aria-live="polite" hidden>
+      <div class="result-head">
+        <div>
+          <p class="eyebrow">SIMULATION RESULT</p>
+          <h2>必要召喚回数の推定</h2>
+        </div>
+        <span class="sample">試行回数：100,000回</span>
+      </div>
+      <div class="stats">
+        <article class="stat primary"><span>平均</span><strong id="mean">—</strong><small>回</small></article>
+        <article class="stat"><span>中央値</span><strong id="median">—</strong><small>回</small></article>
+        <article class="stat"><span>90%地点</span><strong id="q90">—</strong><small>回</small></article>
+        <article class="stat"><span>95%地点</span><strong id="q95">—</strong><small>回</small></article>
+        <article class="stat"><span>99%地点</span><strong id="q99">—</strong><small>回</small></article>
+      </div>
+      <p class="explain" id="interpretation"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>召喚回数の目安</th><th>目標数を確保できた割合</th><th>95%信頼区間</th></tr></thead>
+          <tbody id="probability-rows"></tbody>
+        </table>
+      </div>
+      <p class="footnote">信頼区間は各召喚回数地点での成功率に対するWilsonスコア区間です。試行結果は乱数によって毎回変動します。</p>
+      <button class="secondary" id="rerun" type="button">同じ条件でもう一度試行</button>
+    </section>
+
+    <section class="rules">
+      <h2>計算条件</h2>
+      <ul>
+        <li>通常時の星6出現率は1.5%。星5は8.5%として扱い、星4以下を含む残り90%は目標達成判定に影響しません。</li>
+        <li>60回連続で星6が出なかった次の召喚は4%。以降は星6が出ないたびに2.5ポイント加算し、70回目は100%です。</li>
+        <li>星6出現時、ピックアップ確定でなければ50%でピックアップ。すり抜け後は次の星6が確定します。</li>
+        <li>星6出現後は天井カウントを0に戻します。</li>
+        <li>パレード・周年限定では、シミュレーション開始後の累計200回ごとにピックアップを1体追加します。無料入手は星6天井をリセットしません。</li>
+      </ul>
+      <p class="caveat">注意：入力項目に「パレード召喚の累計回数」がないため、200回交換の進捗はシミュレーション開始時点で0回と仮定しています。実際の交換進捗がある場合、結果はその分だけ保守的になります。</p>
+    </section>
+    <footer>非公式ファンメイドの計画補助ツールです。ゲーム内仕様の変更や個別の開催条件は反映されていない場合があります。</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
