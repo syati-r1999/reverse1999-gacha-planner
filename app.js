@@ -2,26 +2,25 @@
   "use strict";
   const TRIALS = 100000;
   let kind = "limited";
+  let mode = "required";
   let lastSettings = null;
   const $ = id => document.getElementById(id);
 
   function starSixRate(pity) {
-    // pity = 星6を引かずに経過した回数。次の召喚の確率を返す。
     if (pity >= 69) return 1;
     if (pity >= 60) return Math.min(1, 0.04 + (pity - 60) * 0.025);
     return 0.015;
   }
 
+  // 目標数を確保するまでの召喚回数を1試行分返す。
   function oneTrial(target, startingPity, startingGuarantee, parade, startingExchangeProgress = 0) {
     let pity = startingPity;
     let guarantee = startingGuarantee;
     let featured = 0;
     let pulls = 0;
-    const exchangeProgress = parade ? startingExchangeProgress : 0;
     while (featured < target) {
       pulls++;
-      const sixRate = starSixRate(pity);
-      if (Math.random() < sixRate) {
+      if (Math.random() < starSixRate(pity)) {
         const isFeatured = guarantee || Math.random() < 0.5;
         if (isFeatured) featured++;
         guarantee = !isFeatured;
@@ -29,7 +28,7 @@
       } else {
         pity++;
       }
-      if (parade && (exchangeProgress + pulls) % 200 === 0) featured++;
+      if (parade && (startingExchangeProgress + pulls) % 200 === 0) featured++;
     }
     return pulls;
   }
@@ -47,54 +46,73 @@
     return [Math.max(0, center-half), Math.min(1, center+half)];
   }
 
-  function run(settings) {
+  function runRequired(settings) {
     const {target, pity, guarantee, exchangeProgress} = settings;
     const samples = new Array(TRIALS);
+    let sum = 0;
     for (let i = 0; i < TRIALS; i++) {
-      samples[i] = oneTrial(target, pity, guarantee, kind === "parade", exchangeProgress);
+      const pulls = oneTrial(target, pity, guarantee, kind === "parade", exchangeProgress);
+      samples[i] = pulls;
+      sum += pulls;
     }
     samples.sort((a,b) => a-b);
-    const mean = samples.reduce((a,b) => a+b, 0) / TRIALS;
     const points = [
       ["中央値", quantile(samples, .5)],
       ["90%地点", quantile(samples, .9)],
       ["95%地点", quantile(samples, .95)],
       ["99%地点", quantile(samples, .99)]
     ];
-    $("mean").textContent = Math.round(mean).toLocaleString("ja-JP");
+    $("mean").textContent = Math.round(sum / TRIALS).toLocaleString("ja-JP");
     $("median").textContent = points[0][1].toLocaleString("ja-JP");
     $("q90").textContent = points[1][1].toLocaleString("ja-JP");
     $("q95").textContent = points[2][1].toLocaleString("ja-JP");
     $("q99").textContent = points[3][1].toLocaleString("ja-JP");
+    $("required-interpretation").textContent =
+      `${points[2][1].toLocaleString("ja-JP")}回までに目標数を確保できた試行が約95%です。これは保証回数ではなく、指定条件に基づく確率的な目安です。`;
 
-    $("interpretation").textContent =
-      `今回の条件では、${points[2][1].toLocaleString("ja-JP")}回までに目標数を確保できた試行が約95%です。` +
-      `これは保証回数ではなく、指定条件に基づく確率的な目安です。`;
-
-    const checkpoints = [...new Set([
-      points[0][1], points[1][1], points[2][1], points[3][1]
-    ])].sort((a,b)=>a-b);
+    const checkpoints = [...new Set(points.map(p => p[1]))].sort((a,b)=>a-b);
     const tbody = $("probability-rows");
     tbody.replaceChildren();
     for (const pulls of checkpoints) {
-      // 累積分布の順位から成功数を求める。pullsは整数。
       let lo = 0, hi = samples.length;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
         if (samples[mid] <= pulls) hi = mid; else lo = mid + 1;
       }
-      const successes = lo;
-      const [l,u] = wilson(successes, TRIALS);
+      const [l,u] = wilson(lo, TRIALS);
       const tr = document.createElement("tr");
-      [pulls.toLocaleString("ja-JP") + "回",
-       (successes/TRIALS*100).toFixed(2) + "%",
+      [pulls.toLocaleString("ja-JP") + "回", (lo/TRIALS*100).toFixed(2) + "%",
        `${(l*100).toFixed(2)}% ～ ${(u*100).toFixed(2)}%`].forEach(value => {
         const td = document.createElement("td"); td.textContent = value; tr.append(td);
       });
       tbody.append(tr);
     }
-    $("results").hidden = false;
-    $("results").scrollIntoView({behavior:"smooth", block:"start"});
+    $("required-results").hidden = false;
+    $("inventory-results").hidden = true;
+    $("required-results").scrollIntoView({behavior:"smooth", block:"start"});
+  }
+
+  function runInventory(settings) {
+    const {target, pity, guarantee, exchangeProgress, monologue} = settings;
+    let successes = 0;
+    let totalPulls = 0;
+    for (let i = 0; i < TRIALS; i++) {
+      const needed = oneTrial(target, pity, guarantee, kind === "parade", exchangeProgress);
+      totalPulls += needed;
+      if (needed <= monologue) successes++;
+    }
+    const [low, high] = wilson(successes, TRIALS);
+    const rate = successes / TRIALS;
+    $("success-rate").textContent = (rate * 100).toFixed(2) + "%";
+    $("success-ci").textContent = `${(low*100).toFixed(2)}–${(high*100).toFixed(2)}%`;
+    $("inventory-mean").textContent = Math.round(totalPulls / TRIALS).toLocaleString("ja-JP");
+    $("success-count").textContent = successes.toLocaleString("ja-JP");
+    $("inventory-interpretation").textContent =
+      `所持モノロー${monologue.toLocaleString("ja-JP")}個（最大${monologue.toLocaleString("ja-JP")}回）で、${target}体を確保できる確率は約${(rate*100).toFixed(2)}%です。` +
+      (rate >= .95 ? "この条件では、シミュレーション上95%以上の試行で目標を達成しました。" : "この条件では、目標を確保できない可能性も考慮してください。");
+    $("inventory-results").hidden = false;
+    $("required-results").hidden = true;
+    $("inventory-results").scrollIntoView({behavior:"smooth", block:"start"});
   }
 
   function readSettings() {
@@ -102,6 +120,8 @@
     const pity = Number($("pity").value);
     const guarantee = document.querySelector('input[name="guarantee"]:checked').value === "true";
     const exchangeProgress = kind === "parade" ? Number($("exchange").value) : 0;
+    const monologue = mode === "inventory" ? Number($("monologue").value) : 0;
+
     if (!Number.isInteger(target) || target < 1 || target > 6) {
       $("target").setCustomValidity("1～6体で入力してください。"); $("target").reportValidity(); return null;
     }
@@ -114,32 +134,49 @@
       $("exchange").setCustomValidity("0～199回で入力してください。"); $("exchange").reportValidity(); return null;
     }
     $("exchange").setCustomValidity("");
-    return {target,pity,guarantee,exchangeProgress};
+    if (mode === "inventory" && (!Number.isInteger(monologue) || monologue < 0 || monologue > 100000)) {
+      $("monologue").setCustomValidity("0～100,000個で入力してください。"); $("monologue").reportValidity(); return null;
+    }
+    $("monologue").setCustomValidity("");
+    return {target,pity,guarantee,exchangeProgress,monologue};
   }
 
+  function updateControls() {
+    const parade = kind === "parade";
+    const inventory = mode === "inventory";
+    $("exchange-field").hidden = !parade;
+    $("exchange").disabled = !parade;
+    $("exchange").required = parade;
+    $("monologue-field").hidden = !inventory;
+    $("monologue").disabled = !inventory;
+    $("monologue").required = inventory;
+    $("run-button").textContent = inventory ? "所持モノローで引ける確率をシミュレート" : "必要召喚回数をシミュレート";
+    $("banner-note").textContent = parade
+      ? "交換進捗を引き継ぎ、累計200回到達ごとにピックアップを1体追加します。無料入手では星6天井・確定状態は変化しません。"
+      : "無料交換の仕組みは加算せず、通常のピックアップ確率と天井のみを計算します。";
+    $("required-results").hidden = true;
+    $("inventory-results").hidden = true;
+  }
+
+  document.querySelectorAll(".mode-tab").forEach(button => button.addEventListener("click", () => {
+    mode = button.dataset.mode;
+    document.querySelectorAll(".mode-tab").forEach(b => b.classList.toggle("active", b === button));
+    updateControls();
+  }));
   document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
     kind = button.dataset.kind;
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === button));
-    const exchangeField = $("exchange-field");
-    const exchangeInput = $("exchange");
-    exchangeField.hidden = kind !== "parade";
-    exchangeInput.disabled = kind !== "parade";
-    exchangeInput.required = kind === "parade";
-    $("banner-note").textContent = kind === "parade"
-      ? "入力した交換進捗を引き継ぎ、200回到達ごとにピックアップを1体追加します。無料入手では星6天井・確定状態は変化しません。"
-      : "無料入手の仕組みは加算せず、通常のピックアップ確率と天井のみを計算します。";
-    $("results").hidden = true;
+    updateControls();
   }));
 
   $("planner-form").addEventListener("submit", event => {
     event.preventDefault();
     const settings = readSettings();
     if (!settings) return;
-    lastSettings = settings;
-    run(settings);
+    lastSettings = {settings, mode, kind};
+    if (mode === "required") runRequired(settings); else runInventory(settings);
   });
-  $("rerun").addEventListener("click", () => { if (lastSettings) run(lastSettings); });
-  $("exchange-field").hidden = true;
-  $("exchange").disabled = true;
-  $("banner-note").textContent = "無料入手の仕組みは加算せず、通常のピックアップ確率と天井のみを計算します。";
+
+  // 初期表示
+  updateControls();
 })();

@@ -12,8 +12,13 @@
     <header>
       <p class="eyebrow">REVERSE: 1999 / GACHA PLANNER</p>
       <h1>ガチャ計画シミュレーター</h1>
-      <p class="lead">演出再現ではなく、目標キャラクター数を確保するための召喚回数を確率的に推定します。</p>
+      <p class="lead">演出再現ではなく、目標キャラクターの獲得計画を立てるための確率シミュレーターです。</p>
     </header>
+
+    <nav class="mode-tabs" aria-label="シミュレーションモード">
+      <button class="mode-tab active" data-mode="required" type="button">必要召喚回数を調べる</button>
+      <button class="mode-tab" data-mode="inventory" type="button">所持モノローで引けるか調べる</button>
+    </nav>
 
     <nav class="tabs" aria-label="ガチャの種類">
       <button class="tab active" data-kind="limited" type="button">期間限定キャラ召喚</button>
@@ -23,12 +28,22 @@
     <section class="panel">
       <form id="planner-form">
         <div class="field">
-          <label for="target">引きたいピックアップキャラクター数</label>
+          <label for="target">獲得したいピックアップキャラクター数</label>
           <div class="input-row">
             <input id="target" type="number" min="1" max="6" value="1" required>
             <span>体（最大6体）</span>
           </div>
         </div>
+
+        <div class="field" id="monologue-field" hidden>
+          <label for="monologue">現在所持しているモノロー</label>
+          <div class="input-row">
+            <input id="monologue" type="number" min="0" max="100000" value="70" required disabled>
+            <span>個（1個につき1回召喚）</span>
+          </div>
+          <small>モノローの所持数をそのまま入力します。雨の雫は含めず、モノローに交換済みの数で入力してください。</small>
+        </div>
+
         <div class="field">
           <label for="pity">最後に星6を召喚してから引いた回数</label>
           <div class="input-row">
@@ -37,14 +52,16 @@
           </div>
           <small>星6を引いた直後は0回として入力してください。</small>
         </div>
+
         <div class="field" id="exchange-field" hidden>
           <label for="exchange">次の無料交換までに引いた累計回数</label>
           <div class="input-row">
             <input id="exchange" type="number" min="0" max="199" value="0" required disabled>
             <span>回（0～199回）</span>
           </div>
-          <small>直近の200回交換後から現在までの回数を入力してください。200回到達時にピックアップを1体獲得し、交換カウントは0に戻ります。</small>
+          <small>直近の200回交換後から現在までの回数です。200回到達時にピックアップを1体獲得し、交換カウントは0に戻ります。</small>
         </div>
+
         <fieldset class="field">
           <legend>次の星6キャラクターはピックアップ確定か</legend>
           <div class="choice">
@@ -53,16 +70,13 @@
           </div>
         </fieldset>
         <div class="banner-note" id="banner-note"></div>
-        <button class="run" type="submit">シミュレーションを実行</button>
+        <button class="run" type="submit" id="run-button">必要召喚回数をシミュレート</button>
       </form>
     </section>
 
-    <section class="results" id="results" aria-live="polite" hidden>
+    <section class="results" id="required-results" aria-live="polite" hidden>
       <div class="result-head">
-        <div>
-          <p class="eyebrow">SIMULATION RESULT</p>
-          <h2>必要召喚回数の推定</h2>
-        </div>
+        <div><p class="eyebrow">SIMULATION RESULT</p><h2>必要召喚回数の推定</h2></div>
         <span class="sample">試行回数：100,000回</span>
       </div>
       <div class="stats">
@@ -72,29 +86,41 @@
         <article class="stat"><span>95%地点</span><strong id="q95">—</strong><small>回</small></article>
         <article class="stat"><span>99%地点</span><strong id="q99">—</strong><small>回</small></article>
       </div>
-      <p class="explain" id="interpretation"></p>
+      <p class="explain" id="required-interpretation"></p>
       <div class="table-wrap">
-        <table>
-          <thead><tr><th>召喚回数の目安</th><th>目標数を確保できた割合</th><th>95%信頼区間</th></tr></thead>
-          <tbody id="probability-rows"></tbody>
-        </table>
+        <table><thead><tr><th>召喚回数の目安</th><th>目標数を確保できた割合</th><th>95%信頼区間</th></tr></thead><tbody id="probability-rows"></tbody></table>
       </div>
       <p class="footnote">信頼区間は各召喚回数地点での成功率に対するWilsonスコア区間です。試行結果は乱数によって毎回変動します。</p>
-      <button class="secondary" id="rerun" type="button">同じ条件でもう一度試行</button>
+    </section>
+
+    <section class="results" id="inventory-results" aria-live="polite" hidden>
+      <div class="result-head">
+        <div><p class="eyebrow">SIMULATION RESULT</p><h2>所持モノローでの獲得可能性</h2></div>
+        <span class="sample">試行回数：100,000回</span>
+      </div>
+      <div class="stats inventory-stats">
+        <article class="stat primary"><span>目標数を獲得できる確率</span><strong id="success-rate">—</strong></article>
+        <article class="stat"><span>95%信頼区間</span><strong class="range" id="success-ci">—</strong></article>
+        <article class="stat"><span>平均必要召喚回数</span><strong id="inventory-mean">—</strong><small>回</small></article>
+        <article class="stat"><span>所持数内で獲得できた試行</span><strong id="success-count">—</strong><small>/ 100,000</small></article>
+      </div>
+      <p class="explain" id="inventory-interpretation"></p>
+      <p class="footnote">成功率は、入力したモノロー数以内に目標数を獲得できた試行の割合です。95%信頼区間はWilsonスコア法で計算しています。</p>
     </section>
 
     <section class="rules">
       <h2>計算条件</h2>
       <ul>
+        <li>モノロー1個につき1回召喚します。雨の雫からモノローへの交換は別途行ってください。</li>
         <li>通常時の星6出現率は1.5%。星5は8.5%として扱い、星4以下を含む残り90%は目標達成判定に影響しません。</li>
         <li>60回連続で星6が出なかった次の召喚は4%。以降は星6が出ないたびに2.5ポイント加算し、70回目は100%です。</li>
         <li>星6出現時、ピックアップ確定でなければ50%でピックアップ。すり抜け後は次の星6が確定します。</li>
         <li>星6出現後は天井カウントを0に戻します。</li>
-        <li>パレード・周年限定では、シミュレーション開始後の累計200回ごとにピックアップを1体追加します。無料入手は星6天井をリセットしません。</li>
+        <li>パレード・周年限定では、入力した交換進捗を含む累計200召喚ごとにピックアップを1体追加します。無料入手は星6天井・確定状態をリセットしません。</li>
       </ul>
-      <p class="caveat">注意：入力項目に「パレード召喚の累計回数」がないため、200回交換の進捗はシミュレーション開始時点で0回と仮定しています。実際の交換進捗がある場合、結果はその分だけ保守的になります。</p>
+      <p class="caveat">パレード・周年限定の交換カウントは、直近の200回交換後から現在までに引いた回数を入力します。交換直後は0回、次の交換まであと1回なら199回です。</p>
     </section>
-    <footer>非公式ファンメイドの計画補助ツールです。ゲーム内仕様の変更や個別の開催条件は反映されていない場合があります。</footer>
+    <footer>非公式ファンメイドの計画補助ツールです。提示された召喚仕様に基づく推定であり、開催ごとの例外や仕様変更は自動取得しません。</footer>
   </main>
   <script src="app.js"></script>
 </body>
