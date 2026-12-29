@@ -56,6 +56,14 @@
       sum += pulls;
     }
     samples.sort((a,b) => a-b);
+    console.log("必要召喚回数モードの確認", {
+      試行回数: samples.length,
+      最小召喚回数: samples[0],
+      中央値: quantile(samples, 0.5),
+      90: quantile(samples, 0.9),
+      95: quantile(samples, 0.95),
+      99: quantile(samples, 0.99)
+    });
     const points = [
       ["中央値", quantile(samples, .5)],
       ["90%地点", quantile(samples, .9)],
@@ -71,28 +79,6 @@
       `${points[2][1].toLocaleString("ja-JP")}回までに目標数を確保できた試行が約95%です。これは保証回数ではなく、指定条件に基づく確率的な目安です。`;
 
     const checkpoints = [...new Set(points.map(p => p[1]))].sort((a,b)=>a-b);
-        // 95%地点の召喚回数における成功率と95%信頼区間
-    const p95Pulls = points[2][1];
-
-    let lo95 = 0;
-    let hi95 = samples.length;
-
-    while (lo95 < hi95) {
-      const mid = (lo95 + hi95) >>> 1;
-      if (samples[mid] <= p95Pulls) {
-        hi95 = mid;
-      } else {
-        lo95 = mid + 1;
-      }
-    }
-
-    const [ciLow, ciHigh] = wilson(lo95, TRIALS);
-
-    $("success-rate").textContent =
-      (lo95 / TRIALS * 100).toFixed(2) + "%";
-
-    $("success-ci").textContent =
-      `${(ciLow * 100).toFixed(2)}% ～ ${(ciHigh * 100).toFixed(2)}%`;
     const tbody = $("probability-rows");
     tbody.replaceChildren();
     for (const pulls of checkpoints) {
@@ -102,6 +88,15 @@
         if (samples[mid] <= pulls) hi = mid; else lo = mid + 1;
       }
       const [l,u] = wilson(lo, TRIALS);
+      console.log("成功率の計算", {
+        召喚回数: pulls,
+        成功試行数: lo,
+        成功率: (lo / TRIALS * 100).toFixed(2) + "%",
+        信頼区間: [
+          (l * 100).toFixed(2) + "%",
+          (u * 100).toFixed(2) + "%"
+        ]
+      });
       const tr = document.createElement("tr");
       [pulls.toLocaleString("ja-JP") + "回", (lo/TRIALS*100).toFixed(2) + "%",
        `${(l*100).toFixed(2)}% ～ ${(u*100).toFixed(2)}%`].forEach(value => {
