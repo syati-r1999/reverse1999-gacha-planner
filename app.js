@@ -85,7 +85,11 @@
       let lo = 0, hi = samples.length;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
-        if (samples[mid] <= pulls) hi = mid; else lo = mid + 1;
+        if (samples[mid] <= pulls) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
       }
       const [l,u] = wilson(lo, TRIALS);
       console.log("成功率の計算", {
